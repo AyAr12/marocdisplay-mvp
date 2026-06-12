@@ -1,0 +1,91 @@
+# ─────────────────────────────────────────────────────────────
+# MarocDisplay — .gitignore (monorepo)
+# Couvre : backend (Node), dashboard (Next.js), mobile (RN/Expo),
+# player-android (Kotlin/Gradle), infra (Docker).
+# ─────────────────────────────────────────────────────────────
+
+# ── Dépendances ──────────────────────────────────────────────
+node_modules/
+.pnp
+.pnp.js
+.yarn/cache
+.yarn/unplugged
+.yarn/install-state.gz
+
+# ── Variables d'environnement ────────────────────────────────
+# On committe UNIQUEMENT les templates *.example
+.env
+.env.local
+.env.*.local
+.env.development
+.env.production
+!.env.example
+!.env.local.example
+
+# ── Builds & compilation ─────────────────────────────────────
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# ── Next.js (dashboard) ──────────────────────────────────────
+.next/
+next-env.d.ts
+
+# ── Tests & couverture ───────────────────────────────────────
+coverage/
+.nyc_output/
+*.lcov
+
+# ── Prisma : le client généré vit dans node_modules.
+#    On ignore seulement d'éventuels dumps SQLite locaux.
+prisma/*.db
+prisma/*.db-journal
+
+# ── Logs ─────────────────────────────────────────────────────
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── Caches outils ────────────────────────────────────────────
+.eslintcache
+.cache/
+.turbo/
+
+# ── IDE & éditeurs ───────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+
+# ── OS ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Mobile (React Native + Expo) — préparé pour le chantier 20 ─
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.mobileprovision
+
+# ── Player Android (Kotlin / Gradle) — préparé chantier 19 ────
+player-android/.gradle/
+player-android/build/
+player-android/local.properties
+player-android/.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# ── Secrets / certificats (ne JAMAIS committer) ──────────────
+*.pem
+*.key
+*.p8
+*.p12
+
+# ── Docker : garde-fou si un volume est bind-monté en local ──
+infra/**/data/

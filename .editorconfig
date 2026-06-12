@@ -1,0 +1,28 @@
+# EditorConfig — https://editorconfig.org
+# Normalise indentation / fins de ligne / encodage sur tout le monorepo.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# Markdown : deux espaces en fin de ligne = saut de ligne volontaire,
+# on ne les supprime donc pas.
+[*.md]
+trim_trailing_whitespace = false
+
+# Makefile : les recettes EXIGENT des tabulations.
+[Makefile]
+indent_style = tab
+
+# Kotlin / Gradle Kotlin DSL (player Android) : convention 4 espaces.
+[*.{kt,kts}]
+indent_size = 4
+
+# YAML (docker-compose, CI) : 2 espaces, explicite pour éviter les surprises.
+[*.{yml,yaml}]
+indent_size = 2

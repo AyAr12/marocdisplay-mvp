@@ -1,0 +1,135 @@
+# ───────────────────────────────────────────────────────────
+# MarocDisplay — Infra de développement
+# Lance : Postgres, Redis, MinIO (+ init buckets), EMQX.
+# Les apps (NestJS, Next.js) tournent en local pour le hot reload —
+# elles ne sont PAS dans ce compose (voir docker-compose.prod.yml plus tard).
+#
+# Usage :
+#   docker compose up -d
+#   docker compose ps        # tous les services "healthy" / "running"
+#   docker compose logs -f
+#   docker compose down      # (ajouter -v pour effacer aussi les volumes)
+# ───────────────────────────────────────────────────────────
+
+# `name` remplace l'ancien champ `version` (obsolète en Compose v2).
+name: marocdisplay
+
+services:
+  # ── PostgreSQL 16 ──────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: marocdisplay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: marocdisplay
+      POSTGRES_PASSWORD: marocdisplay_dev
+      POSTGRES_DB: marocdisplay
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # init.sql ne s'exécute qu'au premier démarrage (volume vide).
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marocdisplay -d marocdisplay"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - marocdisplay-network
+
+  # ── Redis 7 (cache, sessions, BullMQ) ──────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: marocdisplay-redis
+    restart: unless-stopped
+    # notify-keyspace-events KEA : requis pour les jobs différés BullMQ.
+    # appendonly yes : persistance durable dans le volume redis_data.
+    command: ["redis-server", "--notify-keyspace-events", "KEA", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - marocdisplay-network
+
+  # ── MinIO (stockage S3-compatible) ─────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: marocdisplay-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: marocdisplay
+      MINIO_ROOT_PASSWORD: marocdisplay_dev
+    ports:
+      - "9000:9000"   # API S3
+      - "9001:9001"   # Console web
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      # Endpoint de santé natif MinIO. Si l'image utilisée ne contient pas
+      # curl et affiche "unhealthy", ce n'est pas bloquant : minio-init
+      # dépend de "service_started" et gère sa propre attente.
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - marocdisplay-network
+
+  # ── Init MinIO (création des buckets, puis le conteneur s'arrête) ──
+  minio-init:
+    image: minio/mc:latest
+    container_name: marocdisplay-minio-init
+    depends_on:
+      minio:
+        # service_started (pas service_healthy) : on ne bloque pas l'init
+        # sur le healthcheck curl. init.sh fait sa propre boucle d'attente.
+        condition: service_started
+    environment:
+      MINIO_ROOT_USER: marocdisplay
+      MINIO_ROOT_PASSWORD: marocdisplay_dev
+    entrypoint: ["/bin/sh", "/init.sh"]
+    volumes:
+      - ./minio/init.sh:/init.sh:ro
+    networks:
+      - marocdisplay-network
+
+  # ── EMQX 5.8 (broker MQTT pour les devices) ────────────────
+  emqx:
+    image: emqx/emqx:5.8
+    container_name: marocdisplay-emqx
+    restart: unless-stopped
+    environment:
+      EMQX_NODE__COOKIE: marocdisplay_dev
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: public
+    ports:
+      - "1883:1883"     # MQTT TCP
+      - "8083:8083"     # MQTT over WebSocket
+      - "8084:8084"     # MQTT over WSS (cert auto-signé EMQX par défaut)
+      - "18083:18083"   # Dashboard EMQX (admin / public)
+    healthcheck:
+      test: ["CMD", "/opt/emqx/bin/emqx", "ctl", "status"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s   # EMQX met ~20-30s à démarrer
+    networks:
+      - marocdisplay-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+
+networks:
+  marocdisplay-network:
+    driver: bridge
